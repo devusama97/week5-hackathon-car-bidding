@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useDispatch } from "react-redux";
 import { logout } from "../../redux/slices/authSlice";
 import { useRouter } from "next/navigation";
+import NotificationBell from "../common/NotificationBell";
 
 export default function AuthNavbar() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -76,14 +77,7 @@ export default function AuthNavbar() {
             </Link>
 
             {/* Notifications */}
-            <Link href="/notifications" className="relative text-gray-600 hover:text-[#4A5FBF] transition-colors">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-5 5v-5zM10.07 2.82a3 3 0 014.24 0l7.07 7.07a3 3 0 010 4.24L14.31 21.2a3 3 0 01-4.24 0L3 14.13a3 3 0 010-4.24l7.07-7.07z" />
-              </svg>
-              <span className="absolute -top-2 -right-2 bg-orange-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                8
-              </span>
-            </Link>
+            <NotificationBell />
 
             {/* Profile Dropdown */}
             <div className="relative">

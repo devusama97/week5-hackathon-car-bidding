@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 
 export interface NotificationData {
   type: string;
@@ -8,55 +10,64 @@ export interface NotificationData {
   priority?: 'low' | 'medium' | 'high' | 'urgent';
 }
 
+export interface Notification {
+  _id?: string;
+  user: string;
+  type: string;
+  title: string;
+  message: string;
+  auction?: string;
+  read: boolean;
+  createdAt: Date;
+}
+
 @Injectable()
 export class NotificationsService {
-  private notifications: Map<string, NotificationData[]> = new Map();
+  constructor(
+    @InjectModel('Notification') private notificationModel: Model<Notification>
+  ) {}
 
   async sendNotification(userId: string, notification: NotificationData): Promise<void> {
-    // Store notification for user
-    if (!this.notifications.has(userId)) {
-      this.notifications.set(userId, []);
-    }
+    // Store notification in database
+    const newNotification = new this.notificationModel({
+      user: userId,
+      type: notification.type,
+      title: notification.title,
+      message: notification.message,
+      auction: notification.data?.auctionId,
+      read: false,
+      createdAt: new Date()
+    });
     
-    const userNotifications = this.notifications.get(userId);
-    userNotifications.push({
-      ...notification,
-      timestamp: new Date(),
-      id: `notif_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-    } as any);
-
-    // Keep only last 50 notifications per user
-    if (userNotifications.length > 50) {
-      userNotifications.splice(0, userNotifications.length - 50);
-    }
-
+    await newNotification.save();
     console.log(`📧 Notification sent to ${userId}: ${notification.message}`);
   }
 
-  async getUserNotifications(userId: string): Promise<NotificationData[]> {
-    return this.notifications.get(userId) || [];
+  async getUserNotifications(userId: string): Promise<Notification[]> {
+    return this.notificationModel
+      .find({ user: userId })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .exec();
   }
 
   async markAsRead(userId: string, notificationId: string): Promise<void> {
-    const userNotifications = this.notifications.get(userId);
-    if (userNotifications) {
-      const notification = userNotifications.find((n: any) => n.id === notificationId);
-      if (notification) {
-        (notification as any).read = true;
-      }
-    }
+    await this.notificationModel.updateOne(
+      { _id: notificationId, user: userId },
+      { read: true }
+    );
   }
 
   async clearUserNotifications(userId: string): Promise<void> {
-    this.notifications.delete(userId);
+    await this.notificationModel.deleteMany({ user: userId });
   }
 
   // Auction-specific notifications
   async sendAuctionStartNotification(auctionId: string, participants: string[]): Promise<void> {
     const notification: NotificationData = {
       type: 'auction_start',
-      title: 'Auction Started',
-      message: `Auction ${auctionId} has started! Place your bids now.`,
+      title: '🔔 Auction Started',
+      message: `New auction has started! Place your bids now.`,
       data: { auctionId },
       priority: 'high'
     };
@@ -71,8 +82,8 @@ export class NotificationsService {
       // Notify winner
       await this.sendNotification(winnerId, {
         type: 'auction_won',
-        title: 'Auction Won!',
-        message: `🎉 Congratulations! You won auction ${auctionId}`,
+        title: '🎉 Auction Won!',
+        message: `Congratulations! You won the auction!`,
         data: { auctionId, won: true },
         priority: 'urgent'
       });
@@ -81,9 +92,9 @@ export class NotificationsService {
       const otherParticipants = participants.filter(id => id !== winnerId);
       for (const userId of otherParticipants) {
         await this.sendNotification(userId, {
-          type: 'auction_lost',
-          title: 'Auction Ended',
-          message: `Auction ${auctionId} has ended. Better luck next time!`,
+          type: 'auction_ended',
+          title: '⏰ Auction Ended',
+          message: `Auction has ended. Better luck next time!`,
           data: { auctionId, won: false },
           priority: 'medium'
         });
@@ -92,9 +103,9 @@ export class NotificationsService {
       // No winner - notify all participants
       for (const userId of participants) {
         await this.sendNotification(userId, {
-          type: 'auction_no_winner',
-          title: 'Auction Ended',
-          message: `Auction ${auctionId} ended with no winner.`,
+          type: 'auction_ended',
+          title: '⏰ Auction Ended',
+          message: `Auction ended with no winner.`,
           data: { auctionId },
           priority: 'medium'
         });
@@ -108,8 +119,8 @@ export class NotificationsService {
     for (const userId of otherParticipants) {
       await this.sendNotification(userId, {
         type: 'new_bid',
-        title: 'New Bid Placed',
-        message: `Someone placed a bid of $${amount} on auction ${auctionId}`,
+        title: '💰 New Bid Placed',
+        message: `Someone placed a bid of $${amount.toLocaleString()}`,
         data: { auctionId, amount },
         priority: 'medium'
       });

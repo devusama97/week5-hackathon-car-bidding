@@ -25,9 +25,11 @@ export class BidsController {
   @Get('auction/:auctionId/top-bidders')
   getTopBidders(
     @Param('auctionId') auctionId: string,
-    @Query('limit') limit?: number
+    @Query('limit') limit?: string
   ) {
-    return this.bidsService.getTopBidders(auctionId, limit);
+    const parsedLimit = limit ? parseInt(limit, 10) : 5;
+    const validLimit = isNaN(parsedLimit) ? 5 : parsedLimit;
+    return this.bidsService.getTopBidders(auctionId, validLimit);
   }
 
   @Get('auction/:auctionId/history')

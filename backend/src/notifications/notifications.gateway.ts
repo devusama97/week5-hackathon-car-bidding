@@ -1,4 +1,4 @@
-import { WebSocketGateway, WebSocketServer, OnGatewayConnection, OnGatewayDisconnect } from '@nestjs/websockets';
+import { WebSocketGateway, WebSocketServer, OnGatewayConnection, OnGatewayDisconnect, SubscribeMessage, MessageBody, ConnectedSocket } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { NotificationsService } from './notifications.service';
 
@@ -23,6 +23,20 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
   handleDisconnect(client: Socket) {
     console.log(`Notification client disconnected: ${client.id}`);
     this.connectedUsers.delete(client.id);
+  }
+
+  @SubscribeMessage('joinAuction')
+  handleJoinAuction(@MessageBody() data: { auctionId: string }, @ConnectedSocket() client: Socket) {
+    const auctionId = data.auctionId || data;
+    client.join(`auction-${auctionId}`);
+    console.log(`Client ${client.id} joined auction room: auction-${auctionId}`);
+  }
+
+  @SubscribeMessage('leaveAuction')
+  handleLeaveAuction(@MessageBody() data: { auctionId: string }, @ConnectedSocket() client: Socket) {
+    const auctionId = data.auctionId || data;
+    client.leave(`auction-${auctionId}`);
+    console.log(`Client ${client.id} left auction room: auction-${auctionId}`);
   }
 
   // Auction notifications
@@ -68,12 +82,21 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
   }
 
   notifyNewBid(auctionId: string, bidData: any) {
+    console.log(`Broadcasting new bid to auction-${auctionId}:`, bidData);
     this.server.to(`auction-${auctionId}`).emit('newBid', {
       type: 'new_bid',
       auctionId,
       bid: bidData,
       timestamp: new Date(),
       message: `💰 New bid placed: $${bidData.amount}`
+    });
+    
+    // Also broadcast to all connected clients for general updates
+    this.server.emit('bidUpdate', {
+      type: 'bid_update',
+      auctionId,
+      bid: bidData,
+      timestamp: new Date()
     });
   }
 

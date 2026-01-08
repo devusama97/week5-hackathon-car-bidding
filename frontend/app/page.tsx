@@ -61,14 +61,28 @@ export default function Home() {
   useEffect(() => {
     const timer = setInterval(() => {
       const newTimeLeft: {[key: string]: string} = {};
+      const expiredAuctions: string[] = [];
+      
       liveAuctions.forEach(auction => {
-        newTimeLeft[auction._id] = formatTimeLeft(auction.endTime);
+        const timeRemaining = formatTimeLeft(auction.endTime);
+        newTimeLeft[auction._id] = timeRemaining;
+        
+        // Check if auction has ended
+        if (timeRemaining === "Ended") {
+          expiredAuctions.push(auction._id);
+        }
       });
+      
       setTimeLeft(newTimeLeft);
+      
+      // Remove expired auctions from live auctions
+      if (expiredAuctions.length > 0) {
+        dispatch(fetchLiveAuctions()); // Refresh live auctions to remove ended ones
+      }
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [liveAuctions]);
+  }, [liveAuctions, dispatch]);
 
   const handleSearch = () => {
     const params = new URLSearchParams();
@@ -198,7 +212,7 @@ export default function Home() {
           <div className="flex justify-center mb-8">
             <div className="bg-[#3A4FAF] rounded-lg p-1">
               <button className="bg-orange-400 text-white px-6 py-2 rounded-md">
-                Live Auction ({liveAuctions.length})
+                Live Auction ({liveAuctions.filter(auction => formatTimeLeft(auction.endTime) !== "Ended").length})
               </button>
             </div>
           </div>
@@ -214,8 +228,14 @@ export default function Home() {
           {/* Auction Cards */}
           {!loading && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {liveAuctions.length > 0 ? (
-                liveAuctions.map((auction) => (
+              {liveAuctions.filter(auction => {
+                const timeRemaining = formatTimeLeft(auction.endTime);
+                return timeRemaining !== "Ended";
+              }).length > 0 ? (
+                liveAuctions.filter(auction => {
+                  const timeRemaining = formatTimeLeft(auction.endTime);
+                  return timeRemaining !== "Ended";
+                }).map((auction) => (
                   <div key={auction._id} className="bg-white rounded-lg overflow-hidden shadow-lg">
                     <div className="relative">
                       {auction.featured && (
@@ -275,7 +295,7 @@ export default function Home() {
           )}
 
           {/* View All Button */}
-          {liveAuctions.length > 0 && (
+          {liveAuctions.filter(auction => formatTimeLeft(auction.endTime) !== "Ended").length > 0 && (
             <div className="text-center mt-8">
               <Link 
                 href="/auctions"

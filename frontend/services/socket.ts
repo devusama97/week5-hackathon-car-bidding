@@ -57,6 +57,27 @@ class SocketService {
     }
   }
 
+  // Direct emit method
+  emit(event: string, data?: any) {
+    if (this.socket) {
+      this.socket.emit(event, data);
+    }
+  }
+
+  // Get bid history
+  getBidHistory(auctionId: string) {
+    if (this.socket) {
+      this.socket.emit('getBidHistory', { auctionId });
+    }
+  }
+
+  // Get top bidders
+  getTopBidders(auctionId: string) {
+    if (this.socket) {
+      this.socket.emit('getTopBidders', { auctionId });
+    }
+  }
+
   onNewBid(callback: (data: any) => void) {
     if (this.socket) {
       this.socket.on('newBid', callback);

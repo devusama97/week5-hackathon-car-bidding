@@ -12,6 +12,7 @@ import { UseGuards } from '@nestjs/common';
 import { BidsService } from './bids.service';
 import { PlaceBidDto } from './dto/place-bid.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @WebSocketGateway({
   cors: {
@@ -25,7 +26,10 @@ export class BidsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private connectedUsers = new Map<string, string>(); // socketId -> userId
 
-  constructor(private bidsService: BidsService) {}
+  constructor(
+    private bidsService: BidsService,
+    private notificationsService: NotificationsService
+  ) {}
 
   handleConnection(client: Socket) {
     console.log(`Client connected: ${client.id}`);
@@ -60,9 +64,12 @@ export class BidsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('placeBid')
   async handlePlaceBid(@MessageBody() data: { auctionId: string; amount: number; userId: string }, @ConnectedSocket() client: Socket) {
     try {
+      console.log('Received bid placement request:', data);
+      
       const userId = this.connectedUsers.get(client.id) || data.userId;
       if (!userId) {
-        client.emit('error', { message: 'User not authenticated' });
+        console.log('User not authenticated');
+        client.emit('bidError', { message: 'User not authenticated' });
         return;
       }
 
@@ -71,7 +78,9 @@ export class BidsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         amount: data.amount
       };
 
+      console.log('Placing bid with DTO:', placeBidDto, 'for user:', userId);
       const bid = await this.bidsService.placeBid(placeBidDto, userId);
+      console.log('Bid placed successfully:', bid);
       
       // Get bid count for this auction
       const bidCount = await this.bidsService.getBidStats(data.auctionId);
@@ -85,12 +94,23 @@ export class BidsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         timestamp: new Date(),
       });
 
+      // Send new bid notifications to other participants
+      const auctionParticipants = await this.getAuctionParticipants(data.auctionId);
+      await this.notificationsService.sendNewBidNotification(
+        data.auctionId,
+        userId,
+        data.amount,
+        auctionParticipants
+      );
+
       // Send updated top bidders
       const topBidders = await this.bidsService.getTopBidders(data.auctionId);
+      console.log('Sending top bidders:', topBidders);
       this.server.to(`auction-${data.auctionId}`).emit('topBidders', topBidders);
 
       client.emit('bidSuccess', { success: true, bid });
     } catch (error) {
+      console.error('Bid placement error:', error);
       client.emit('bidError', { message: error.message });
     }
   }
@@ -109,7 +129,8 @@ export class BidsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async handleGetTopBidders(@MessageBody() data: { auctionId: string }, @ConnectedSocket() client: Socket) {
     try {
       const topBidders = await this.bidsService.getTopBidders(data.auctionId);
-      client.emit('topBidders', { auctionId: data.auctionId, topBidders });
+      console.log('Manual getTopBidders result:', topBidders);
+      client.emit('topBidders', topBidders);
     } catch (error) {
       client.emit('error', { message: error.message });
     }
@@ -154,6 +175,17 @@ export class BidsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       });
     } catch (error) {
       console.error('Error sending auction update:', error);
+    }
+  }
+
+  private async getAuctionParticipants(auctionId: string): Promise<string[]> {
+    try {
+      const bids = await this.bidsService.findByAuction(auctionId);
+      const participants = [...new Set(bids.map(bid => (bid as any).bidder._id.toString()))];
+      return participants;
+    } catch (error) {
+      console.error('Error getting auction participants:', error);
+      return [];
     }
   }
 }

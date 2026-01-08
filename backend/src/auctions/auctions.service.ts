@@ -5,12 +5,14 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Auction, AuctionDocument, AuctionStatus } from './schemas/auction.schema';
 import { CreateAuctionDto } from './dto/create-auction.dto';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class AuctionsService {
   constructor(
     @InjectModel(Auction.name) private auctionModel: Model<AuctionDocument>,
     private notificationsGateway: NotificationsGateway,
+    private notificationsService: NotificationsService,
   ) {}
 
   async create(createAuctionDto: CreateAuctionDto, sellerId: string): Promise<AuctionDocument> {
@@ -150,6 +152,8 @@ export class AuctionsService {
   }
 
   async updateCurrentBid(auctionId: string, bidAmount: number, bidderId: string): Promise<AuctionDocument> {
+    console.log('AuctionsService: Updating current bid', { auctionId, bidAmount, bidderId });
+    
     const auction = await this.auctionModel.findByIdAndUpdate(
       auctionId,
       {
@@ -160,6 +164,7 @@ export class AuctionsService {
       { new: true }
     ).populate('car').populate('seller', 'name email');
 
+    console.log('AuctionsService: Auction updated', auction ? 'success' : 'failed');
     return auction;
   }
 
@@ -190,10 +195,18 @@ export class AuctionsService {
     const upcomingAuctions = await this.auctionModel.find({
       status: AuctionStatus.UPCOMING,
       startTime: { $lte: now }
-    });
+    }).populate('participants');
 
     for (const auction of upcomingAuctions) {
       await this.auctionModel.findByIdAndUpdate(auction._id, { status: AuctionStatus.ACTIVE });
+      
+      // Send auction start notifications to all users
+      const allUsers = await this.getAllUserIds();
+      await this.notificationsService.sendAuctionStartNotification(
+        auction._id.toString(), 
+        allUsers
+      );
+      
       this.notificationsGateway.notifyAuctionStart(auction._id.toString(), auction);
     }
 
@@ -204,9 +217,30 @@ export class AuctionsService {
     }).populate('participants');
 
     for (const auction of activeAuctions) {
+      const participants = auction.participants.map(p => p.toString());
+      
       await this.auctionModel.findByIdAndUpdate(auction._id, { status: AuctionStatus.ENDED });
+      
+      // Send auction end notifications
+      await this.notificationsService.sendAuctionEndNotification(
+        auction._id.toString(),
+        auction.winner?.toString(),
+        participants
+      );
+      
       this.notificationsGateway.notifyAuctionEnd(auction._id.toString(), auction.winner);
     }
+  }
+
+  private async getAllUserIds(): Promise<string[]> {
+    // Get all unique user IDs from auctions and participants
+    const users = await this.auctionModel.aggregate([
+      { $unwind: { path: '$participants', preserveNullAndEmptyArrays: true } },
+      { $group: { _id: null, users: { $addToSet: '$participants' } } },
+      { $project: { _id: 0, users: 1 } }
+    ]);
+    
+    return users[0]?.users || [];
   }
 
   async getAuctionStats(): Promise<any> {
