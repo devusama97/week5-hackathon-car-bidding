@@ -56,6 +56,11 @@ export class AuctionsController {
     return this.auctionsService.findUserBids(user._id);
   }
 
+  @Get('by-car/:carId')
+  findByCarId(@Param('carId') carId: string) {
+    return this.auctionsService.findByCarId(carId);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.auctionsService.findOne(id);

@@ -127,6 +127,15 @@ export class AuctionsService {
       .limit(limit);
   }
 
+  async findByCarId(carId: string): Promise<AuctionDocument | null> {
+    return this.auctionModel
+      .findOne({ car: carId })
+      .populate('car')
+      .populate('seller', 'name email')
+      .populate('winner', 'name email')
+      .exec();
+  }
+
   async findByUser(userId: string): Promise<AuctionDocument[]> {
     return this.auctionModel
       .find({ seller: userId })

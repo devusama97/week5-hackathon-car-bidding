@@ -4,8 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "../../redux/store";
-import { getProfile } from "../../redux/slices/authSlice";
-import { authApi } from "../../redux/api/authApi";
+import { getProfile, updateProfile } from "../../redux/slices/authSlice";
 import { Formik, Form, Field, ErrorMessage } from 'formik';
 import * as yup from 'yup';
 
@@ -21,7 +20,6 @@ export default function ProfilePage() {
   const dispatch = useDispatch<AppDispatch>();
   const { user, loading } = useSelector((state: RootState) => state.auth);
   const [isEditing, setIsEditing] = useState(false);
-  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -30,16 +28,12 @@ export default function ProfilePage() {
   }, [dispatch, user]);
 
   const handleUpdateProfile = async (values: any) => {
-    setUpdating(true);
     try {
-      await authApi.updateProfile(values);
-      dispatch(getProfile());
+      await dispatch(updateProfile(values)).unwrap();
       setIsEditing(false);
       alert('Profile updated successfully!');
     } catch (error: any) {
-      alert(error.message || 'Failed to update profile');
-    } finally {
-      setUpdating(false);
+      alert(error || 'Failed to update profile');
     }
   };
 
@@ -139,7 +133,7 @@ export default function ProfilePage() {
                             <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
                             <Field
                               name="name"
-                              className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4A5FBF]"
+                              className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4A5FBF] text-gray-900"
                             />
                             <ErrorMessage name="name" component="div" className="text-red-500 text-sm" />
                           </div>
@@ -149,7 +143,7 @@ export default function ProfilePage() {
                               name="email"
                               type="email"
                               disabled
-                              className="w-full p-3 border border-gray-300 rounded-md bg-gray-100 cursor-not-allowed"
+                              className="w-full p-3 border border-gray-300 rounded-md bg-gray-100 cursor-not-allowed text-gray-900"
                             />
                             <p className="text-xs text-gray-500 mt-1">Email cannot be changed</p>
                           </div>
@@ -157,7 +151,7 @@ export default function ProfilePage() {
                             <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
                             <Field
                               name="phone"
-                              className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4A5FBF]"
+                              className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4A5FBF] text-gray-900"
                             />
                             <ErrorMessage name="phone" component="div" className="text-red-500 text-sm" />
                           </div>
@@ -165,21 +159,21 @@ export default function ProfilePage() {
                             <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
                             <Field
                               name="address"
-                              className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4A5FBF]"
+                              className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4A5FBF] text-gray-900"
                             />
                           </div>
                           <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
                             <Field
                               name="city"
-                              className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4A5FBF]"
+                              className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4A5FBF] text-gray-900"
                             />
                           </div>
                           <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Country</label>
                             <Field
                               name="country"
-                              className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4A5FBF]"
+                              className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#4A5FBF] text-gray-900"
                             />
                           </div>
                         </div>
@@ -187,10 +181,10 @@ export default function ProfilePage() {
                       <div className="mt-6 flex gap-4">
                         <button
                           type="submit"
-                          disabled={updating}
+                          disabled={loading}
                           className="bg-[#4A5FBF] text-white px-6 py-2 rounded-md hover:bg-[#3A4FAF] disabled:opacity-50 flex items-center gap-2"
                         >
-                          {updating ? (
+                          {loading ? (
                             <>
                               <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
                               Updating...

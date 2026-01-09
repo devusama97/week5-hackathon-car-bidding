@@ -4,13 +4,16 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "../../redux/store";
-import { fetchAuctions, setCurrentPage } from "../../redux/slices/auctionSlice";
+import { fetchAuctions, setCurrentPage, updateAuctionBid } from "../../redux/slices/auctionSlice";
 import { useSearchParams } from "next/navigation";
+import { wishlistApi } from "../../redux/api/wishlistApi";
+import socketService from "../../services/socket";
 
 export default function Auctions() {
   const dispatch = useDispatch<AppDispatch>();
   const searchParams = useSearchParams();
   const { auctions, loading, totalPages, currentPage } = useSelector((state: RootState) => state.auction);
+  const { user } = useSelector((state: RootState) => state.auth);
   
   const [filters, setFilters] = useState({
     category: searchParams.get('category') || '',
@@ -30,6 +33,25 @@ export default function Auctions() {
 
   const [sortBy, setSortBy] = useState("newest");
   const [showFilters, setShowFilters] = useState(false);
+  const [wishlistItems, setWishlistItems] = useState<string[]>([]);
+  const [timeLeft, setTimeLeft] = useState<{[key: string]: any}>({});
+  const [auctionData, setAuctionData] = useState<{[key: string]: any}>({});
+
+  const handleWishlistToggle = async (carId: string) => {
+    try {
+      if (!carId) return; // Safety check
+      
+      if (wishlistItems.includes(carId)) {
+        await wishlistApi.removeFromWishlist(carId);
+        setWishlistItems(prev => prev.filter(id => id !== carId));
+      } else {
+        await wishlistApi.addToWishlist(carId);
+        setWishlistItems(prev => [...prev, carId]);
+      }
+    } catch (error) {
+      console.error('Wishlist error:', error);
+    }
+  };
 
   // Fetch auctions on component mount and when filters change
   useEffect(() => {
@@ -51,6 +73,65 @@ export default function Auctions() {
 
     dispatch(fetchAuctions(params));
   }, [dispatch, currentPage, filters, priceRange, sortBy]);
+
+  // Socket connection and real-time updates
+  useEffect(() => {
+    if (user) {
+      const socket = socketService.connect(user.id);
+      
+      if (socket) {
+        // Listen for bid updates
+        socketService.on('bidPlaced', (data) => {
+          setAuctionData(prev => ({
+            ...prev,
+            [data.auctionId]: {
+              currentBid: data.amount,
+              totalBids: data.bidsCount
+            }
+          }));
+          
+          dispatch(updateAuctionBid({
+            auctionId: data.auctionId,
+            newBid: data.amount,
+            bidsCount: data.bidsCount
+          }));
+        });
+
+        // Listen for auction end events
+        socketService.on('auctionEnded', (data) => {
+          // Refresh auctions to get updated status
+          const params = {
+            page: currentPage,
+            limit: 10,
+            ...filters,
+            minPrice: priceRange.min || undefined,
+            maxPrice: priceRange.max || undefined,
+            sortBy
+          };
+          dispatch(fetchAuctions(params));
+        });
+      }
+
+      return () => {
+        socketService.disconnect();
+      };
+    }
+  }, [user, dispatch, currentPage, filters, priceRange, sortBy]);
+
+  // Timer effect for countdown
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const newTimeLeft: {[key: string]: any} = {};
+      
+      auctions.forEach(auction => {
+        newTimeLeft[auction._id] = formatTimeLeft(auction.endTime);
+      });
+      
+      setTimeLeft(newTimeLeft);
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [auctions]);
 
   const handleFilterChange = (key: string, value: string) => {
     setFilters(prev => ({ ...prev, [key]: value }));
@@ -82,18 +163,40 @@ export default function Auctions() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const truncateText = (text: string, maxLength: number = 80) => {
+    if (text.length <= maxLength) return text;
+    return text.substring(0, maxLength).trim();
+  };
+
+  const toCamelCase = (str: string) => {
+    return str.toLowerCase().replace(/(?:^|\s)\w/g, (match) => match.toUpperCase());
+  };
+
   const formatTimeLeft = (endTime: string) => {
     const end = new Date(endTime).getTime();
     const now = new Date().getTime();
     const diff = end - now;
     
-    if (diff <= 0) return "Ended";
+    if (diff <= 0) return { days: 0, hours: 0, minutes: 0, seconds: 0, ended: true };
     
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
     const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    const seconds = Math.floor((diff % (1000 * 60)) / 1000);
     
-    if (days > 0) return `${days}d ${hours}h left`;
-    return `${hours}h left`;
+    return { days, hours, minutes, seconds, ended: false };
+  };
+
+  const formatEndTime = (endTime: string) => {
+    const date = new Date(endTime);
+    return date.toLocaleString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
   };
 
   return (
@@ -130,9 +233,9 @@ export default function Auctions() {
           </button>
         </div>
 
-        <div className="flex gap-8">
+        <div className="flex gap-6">
           {/* Sidebar Filters */}
-          <div className={`w-80 bg-white rounded-lg shadow-sm p-6 h-fit ${showFilters ? 'block' : 'hidden lg:block'}`}>
+          <div className={`w-64 bg-white rounded-lg shadow-sm p-6 h-fit ${showFilters ? 'block' : 'hidden lg:block'}`}>
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-lg font-semibold text-[#4A5FBF]">Filter By</h3>
               <button
@@ -143,14 +246,14 @@ export default function Auctions() {
               </button>
             </div>
 
-            <div className="space-y-6">
+              <div className="space-y-5">
               {/* Search */}
               <div>
-                <label className="block text-gray-700 font-medium mb-2">Search</label>
+                <label className="block text-gray-700 font-medium mb-2 text-sm">Search</label>
                 <input
                   type="text"
                   placeholder="Search cars..."
-                  className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF]"
+                  className="w-full p-2.5 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF] text-sm"
                   value={filters.search}
                   onChange={(e) => handleFilterChange('search', e.target.value)}
                 />
@@ -158,9 +261,9 @@ export default function Auctions() {
 
               {/* Category Filter */}
               <div>
-                <label className="block text-gray-700 font-medium mb-2">Any Car Type</label>
+                <label className="block text-gray-700 font-medium mb-2 text-sm">Any Car Type</label>
                 <select
-                  className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF] bg-[#4A5FBF] text-white"
+                  className="w-full p-2.5 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF] bg-[#4A5FBF] text-white text-sm"
                   value={filters.category}
                   onChange={(e) => handleFilterChange('category', e.target.value)}
                 >
@@ -177,9 +280,9 @@ export default function Auctions() {
 
               {/* Color Filter */}
               <div>
-                <label className="block text-gray-700 font-medium mb-2">Any Color</label>
+                <label className="block text-gray-700 font-medium mb-2 text-sm">Any Color</label>
                 <select
-                  className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF] bg-[#4A5FBF] text-white"
+                  className="w-full p-2.5 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF] bg-[#4A5FBF] text-white text-sm"
                   value={filters.color}
                   onChange={(e) => handleFilterChange('color', e.target.value)}
                 >
@@ -195,9 +298,9 @@ export default function Auctions() {
 
               {/* Make Filter */}
               <div>
-                <label className="block text-gray-700 font-medium mb-2">Any Makes</label>
+                <label className="block text-gray-700 font-medium mb-2 text-sm">Any Makes</label>
                 <select
-                  className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF] bg-[#4A5FBF] text-white"
+                  className="w-full p-2.5 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF] bg-[#4A5FBF] text-white text-sm"
                   value={filters.make}
                   onChange={(e) => handleFilterChange('make', e.target.value)}
                 >
@@ -213,9 +316,9 @@ export default function Auctions() {
 
               {/* Model Filter */}
               <div>
-                <label className="block text-gray-700 font-medium mb-2">Any Car Model</label>
+                <label className="block text-gray-700 font-medium mb-2 text-sm">Any Car Model</label>
                 <select
-                  className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF] bg-[#4A5FBF] text-white"
+                  className="w-full p-2.5 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF] bg-[#4A5FBF] text-white text-sm"
                   value={filters.model}
                   onChange={(e) => handleFilterChange('model', e.target.value)}
                 >
@@ -231,9 +334,9 @@ export default function Auctions() {
 
               {/* Style Filter */}
               <div>
-                <label className="block text-gray-700 font-medium mb-2">Any Style</label>
+                <label className="block text-gray-700 font-medium mb-2 text-sm">Any Style</label>
                 <select
-                  className="w-full p-3 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF] bg-[#4A5FBF] text-white"
+                  className="w-full p-2.5 border border-gray-300 rounded-md focus:outline-none focus:border-[#4A5FBF] bg-[#4A5FBF] text-white text-sm"
                   value={filters.condition}
                   onChange={(e) => handleFilterChange('condition', e.target.value)}
                 >
@@ -314,102 +417,141 @@ export default function Auctions() {
             {!loading && (
               <div className="bg-white rounded-b-lg shadow-sm">
                 {auctions.length > 0 ? (
-                  auctions.map((auction) => (
-                    <div key={auction._id} className="flex items-center p-6 border-b border-gray-200 last:border-b-0 gap-6">
-                      {/* Car Image */}
-                      <div className="relative flex-shrink-0">
-                        {auction.status === 'active' && (
-                          <span className="absolute -top-2 -left-2 bg-red-500 text-white px-2 py-1 rounded text-xs font-medium z-10">
-                            Trending
+                  <div className="space-y-4 p-6">
+                    {auctions.map((auction) => (
+                      <div key={auction._id} className="flex items-stretch bg-white rounded-lg shadow-md border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow h-64 relative">
+                        {/* Car Image */}
+                        <div className="relative flex-shrink-0">
+                          {auction.status === 'active' && (
+                            <span className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded text-xs font-medium z-10">
+                              Trending
+                            </span>
+                          )}
+                          <img 
+                            src={auction.car?.images?.[0] || 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=300&h=200&fit=crop'} 
+                            alt={`${auction.car?.make || 'Car'} ${auction.car?.model || ''}`}
+                            className="w-72 h-full object-cover"
+                            onError={(e) => {
+                              e.currentTarget.src = 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=300&h=200&fit=crop';
+                            }}
+                          />
+                        </div>
+                        
+                        {/* Wishlist Star - Card Top Right */}
+                        <button 
+                          onClick={() => handleWishlistToggle(auction.car?._id)}
+                          className="absolute top-0 right-0 text-gray-400 hover:text-yellow-500 transition-colors z-10 bg-[#EAECF3] rounded-full p-1"
+                        >
+                          <span className={`text-xl ${wishlistItems.includes(auction.car?._id) ? 'text-yellow-500' : 'text-gray-400'}`}>
+                            {wishlistItems.includes(auction.car?._id) ? '★' : '☆'}
                           </span>
-                        )}
-                        <img 
-                          src={auction.car?.images?.[0] || 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=300&h=200&fit=crop'} 
-                          alt={`${auction.car?.make || 'Car'} ${auction.car?.model || ''}`}
-                          className="w-80 h-48 object-cover rounded-lg"
-                          onError={(e) => {
-                            e.currentTarget.src = 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=300&h=200&fit=crop';
-                          }}
-                        />
-                      </div>
-                      
-                      {/* Car Details */}
-                      <div className="flex-1">
-                        <h3 className="text-xl font-bold text-[#4A5FBF] mb-2">
-                          {auction.car?.make || 'Unknown'} {auction.car?.model || 'Model'}
-                        </h3>
-                        
-                        {/* Star Rating */}
-                        <div className="flex items-center mb-3">
-                          {[1, 2, 3, 4, 5].map((star) => (
-                            <span key={star} className="text-yellow-400 text-lg">★</span>
-                          ))}
-                        </div>
-                        
-                        <p className="text-gray-600 text-sm mb-4 leading-relaxed">
-                          {auction.car?.description || `${auction.car?.year || 'N/A'} ${auction.car?.make || 'Unknown'} ${auction.car?.model || 'Model'} in ${auction.car?.condition || 'good'} condition. ${auction.car?.mileage?.toLocaleString() || 'N/A'} miles. ${auction.car?.fuelType || 'N/A'} engine with ${auction.car?.transmission || 'N/A'} transmission.`}
-                        </p>
-                        
-                        <Link 
-                          href={`/auctions/${auction._id}`} 
-                          className="text-[#4A5FBF] hover:underline text-sm font-medium"
-                        >
-                          View Details
-                        </Link>
-                      </div>
-                      
-                      {/* Bid Information */}
-                      <div className="text-right flex-shrink-0">
-                        <div className="mb-4">
-                          <p className="text-2xl font-bold text-[#4A5FBF] mb-1">
-                            ${auction.currentBid?.toLocaleString() || auction.startingBid.toLocaleString()}
-                          </p>
-                          <p className="text-sm text-gray-600">Current Bid</p>
-                        </div>
-                        
-                        <div className="mb-4">
-                          <p className="text-lg font-semibold text-gray-800">{auction.bidsCount || 0}</p>
-                          <p className="text-sm text-gray-600">Total Bids</p>
-                        </div>
-                        
-                        {/* Time Left */}
-                        <div className="mb-4">
-                          <div className="flex items-center justify-end gap-1 text-sm text-gray-600 mb-1">
-                            <span>{Math.floor(Math.random() * 30) + 1}</span>
-                            <span className="text-xs">Days</span>
-                            <span>|</span>
-                            <span>{Math.floor(Math.random() * 24)}</span>
-                            <span className="text-xs">Hours</span>
-                            <span>|</span>
-                            <span>{Math.floor(Math.random() * 60)}</span>
-                            <span className="text-xs">Mins</span>
-                            <span>|</span>
-                            <span>{Math.floor(Math.random() * 60)}</span>
-                            <span className="text-xs">Secs</span>
-                          </div>
-                          <p className="text-sm font-medium text-gray-800">{formatTimeLeft(auction.endTime)}</p>
-                          <p className="text-xs text-gray-600">End Time</p>
-                        </div>
-                        
-                        {/* Submit Bid Button */}
-                        <Link
-                          href={`/auctions/${auction._id}`}
-                          className="block w-full bg-white border-2 border-[#4A5FBF] text-[#4A5FBF] px-6 py-2 rounded-md hover:bg-[#4A5FBF] hover:text-white transition-colors text-center font-medium"
-                        >
-                          Submit A Bid
-                        </Link>
-                      </div>
-                      
-                      {/* Wishlist Heart */}
-                      <div className="flex-shrink-0">
-                        <button className="text-gray-400 hover:text-red-500 transition-colors">
-                          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                          </svg>
                         </button>
+                        
+                        {/* Car Details */}
+                        <div className="flex-1 p-6">
+                          <h3 className="text-xl font-bold text-[#4A5FBF] mb-2">
+                            {toCamelCase(auction.car?.make || 'Unknown')} {toCamelCase(auction.car?.model || 'Model')}
+                          </h3>
+                          
+                          {/* Orange Divider */}
+                          <div className="w-16 h-1 bg-orange-400 mb-3"></div>
+                          
+                          {/* Star Rating */}
+                          <div className="flex items-center mb-3">
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <span key={star} className="text-yellow-400 text-lg">★</span>
+                            ))}
+                          </div>
+                          
+                          <p className="text-gray-600 text-sm mb-4 leading-relaxed">
+                            {truncateText(auction.car?.description || `Lorem ipsum dolor sit amet consectetur. Velit amet aenean sed nunc. Malesuada dignissim viverra praesent aenean nulla mattis...`)}
+                            {(auction.car?.description || `Lorem ipsum dolor sit amet consectetur. Velit amet aenean sed nunc. Malesuada dignissim viverra praesent aenean nulla mattis...`).length > 80 && (
+                              <>
+                                ... <Link 
+                                  href={`/auctions/${auction._id}`} 
+                                  className="text-[#4A5FBF] hover:underline text-xs font-medium"
+                                >
+                                  View Details
+                                </Link>
+                              </>
+                            )}
+                          </p>
+                          
+                          {(auction.car?.description || `Lorem ipsum dolor sit amet consectetur. Velit amet aenean sed nunc. Malesuada dignissim viverra praesent aenean nulla mattis...`).length <= 80 && (
+                            <Link 
+                              href={`/auctions/${auction._id}`} 
+                              className="text-[#4A5FBF] hover:underline text-xs font-medium"
+                            >
+                              View Details
+                            </Link>
+                          )}
+                        </div>
+                        
+                        {/* Bid Information */}
+                        <div className="flex-shrink-0 p-6 text-right">
+                          {/* Price and Bids */}
+                          <div className="flex justify-between items-start mb-6">
+                            <div className="text-left">
+                              <p className="text-lg font-bold text-gray-800 mb-1">
+                                ${(auctionData[auction._id]?.currentBid || auction.currentBid || auction.startingBid).toLocaleString()}
+                              </p>
+                              <p className="text-xs text-gray-500">Current Bid</p>
+                            </div>
+                            
+                            <div className="text-right ml-8">
+                              <p className="text-lg font-bold text-gray-800 mb-1">{auctionData[auction._id]?.totalBids || auction.totalBids || 0}</p>
+                              <p className="text-xs text-gray-500">Total Bids</p>
+                            </div>
+                          </div>
+                          
+                          {/* Countdown Timer and End Time */}
+                          <div className="mb-4">
+                            <div className="flex justify-between items-start mb-2">
+                              <div className="text-left">
+                                <div className="flex items-center gap-1 text-xs text-gray-600 mb-1">
+                                  <div className="text-center">
+                                    <div className="font-semibold">{timeLeft[auction._id]?.days ?? formatTimeLeft(auction.endTime).days}</div>
+                                    <div className="text-xs">Days</div>
+                                  </div>
+                                  <span className="mx-1">|</span>
+                                  <div className="text-center">
+                                    <div className="font-semibold">{timeLeft[auction._id]?.hours ?? formatTimeLeft(auction.endTime).hours}</div>
+                                    <div className="text-xs">Hours</div>
+                                  </div>
+                                  <span className="mx-1">|</span>
+                                  <div className="text-center">
+                                    <div className="font-semibold">{timeLeft[auction._id]?.minutes ?? formatTimeLeft(auction.endTime).minutes}</div>
+                                    <div className="text-xs">Mins</div>
+                                  </div>
+                                  <span className="mx-1">|</span>
+                                  <div className="text-center">
+                                    <div className="font-semibold">{timeLeft[auction._id]?.seconds ?? formatTimeLeft(auction.endTime).seconds}</div>
+                                    <div className="text-xs">Secs</div>
+                                  </div>
+                                </div>
+                                <p className="text-xs text-gray-500">Time Left</p>
+                              </div>
+                              
+                              <div className="text-right ml-8">
+                                <p className="text-xs font-medium text-gray-800 mb-1">
+                                  {formatEndTime(auction.endTime)}
+                                </p>
+                                <p className="text-xs text-gray-500">End Time</p>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          {/* Submit Bid Button */}
+                          <Link
+                            href={`/auctions/${auction._id}`}
+                            className="block w-full bg-white border-2 border-[#4A5FBF] text-[#4A5FBF] px-6 py-2 rounded-md hover:bg-[#4A5FBF] hover:text-white transition-colors text-center font-medium"
+                          >
+                            Submit A Bid
+                          </Link>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 ) : (
                   <div className="text-center py-12">
                     <div className="text-gray-400 text-6xl mb-4">🚗</div>
@@ -433,7 +575,7 @@ export default function Auctions() {
                   <button
                     onClick={() => handlePageChange(Math.max(1, currentPage - 1))}
                     disabled={currentPage === 1}
-                    className="px-3 py-2 rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-100"
+                    className="px-3 py-2 rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-100 text-gray-700 bg-white border border-gray-300"
                   >
                     ←
                   </button>
@@ -447,7 +589,7 @@ export default function Auctions() {
                         className={`px-3 py-2 rounded ${
                           currentPage === page
                             ? 'bg-[#4A5FBF] text-white'
-                            : 'hover:bg-gray-100'
+                            : 'hover:bg-gray-100 text-gray-700 bg-white border border-gray-300'
                         }`}
                       >
                         {page}
@@ -463,7 +605,7 @@ export default function Auctions() {
                         className={`px-3 py-2 rounded ${
                           currentPage === totalPages
                             ? 'bg-[#4A5FBF] text-white'
-                            : 'hover:bg-gray-100'
+                            : 'hover:bg-gray-100 text-gray-700 bg-white border border-gray-300'
                         }`}
                       >
                         {totalPages}
@@ -474,7 +616,7 @@ export default function Auctions() {
                   <button
                     onClick={() => handlePageChange(Math.min(totalPages, currentPage + 1))}
                     disabled={currentPage === totalPages}
-                    className="px-3 py-2 rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-100"
+                    className="px-3 py-2 rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-100 text-gray-700 bg-white border border-gray-300"
                   >
                     →
                   </button>

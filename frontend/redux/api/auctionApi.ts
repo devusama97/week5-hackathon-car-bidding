@@ -73,6 +73,10 @@ export const auctionApi = {
     return await api.get('/auctions/my-bids');
   },
 
+  getAuctionByCarId: async (carId: string) => {
+    return await api.get(`/auctions/by-car/${carId}`);
+  },
+
   createAuction: async (data: any) => {
     return await api.post('/auctions', data);
   }

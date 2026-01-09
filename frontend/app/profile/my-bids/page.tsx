@@ -141,7 +141,7 @@ export default function MyBidsPage() {
                   
                   return (
                     <div key={bid._id} className="bg-white rounded-lg shadow-sm overflow-hidden hover:shadow-md transition-shadow">
-                      {/* Car Image */}
+                      {/* Car Image with badges */}
                       <div className="relative">
                         <img 
                           src={bid.auction.car.images[0] || 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=300&h=200&fit=crop'} 
@@ -151,94 +151,94 @@ export default function MyBidsPage() {
                             e.currentTarget.src = 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=300&h=200&fit=crop';
                           }}
                         />
+                        
+                        {/* Status Badge */}
                         <span className={`absolute top-4 left-4 ${statusBadge.color} text-white px-3 py-1 rounded text-sm font-medium`}>
                           {statusBadge.badge}
                         </span>
-                        {isWinning && (
-                          <span className="absolute top-4 right-4 bg-green-500 text-white px-2 py-1 rounded text-xs font-medium">
-                            🏆 Winning
-                          </span>
-                        )}
+                        
+                        {/* Wishlist Star */}
                         <button 
                           onClick={() => handleAddToWishlist(bid.auction.car._id)}
-                          className="absolute bottom-4 right-4 bg-black bg-opacity-50 text-white p-2 rounded-full hover:bg-opacity-70 transition-all"
+                          className="absolute top-4 right-4 bg-[#EAECF3] text-gray-600 p-2 rounded-full hover:bg-gray-300 transition-all"
                         >
-                          ♥
+                          ☆
                         </button>
                       </div>
 
-                      {/* Car Details */}
-                      <div className="p-6">
-                        <h3 className="text-lg font-semibold text-gray-900 mb-2">
-                          {bid.auction.car.year} {bid.auction.car.make} {bid.auction.car.model}
+                      {/* Car Title */}
+                      <div className="text-center p-4 pb-2">
+                        <h3 className="text-lg font-bold text-[#4A5FBF]">
+                          {toCamelCase(bid.auction.car.make)} {toCamelCase(bid.auction.car.model)}
                         </h3>
-                        
-                        <div className="flex items-center gap-2 mb-4 text-sm text-gray-600">
-                          <span className="capitalize">{bid.auction.car.category}</span>
-                          <span>•</span>
-                          <span>{formatTimeLeft(bid.auction.endTime)}</span>
-                        </div>
-                        
-                        {/* Bid Info */}
+                      </div>
+                      
+                      {/* Bid Info Section */}
+                      <div className="px-4 pb-4">
                         <div className="grid grid-cols-2 gap-4 mb-4">
-                          <div>
-                            <p className={`text-lg font-bold ${
-                              isWinning ? 'text-green-600' : 'text-[#4A5FBF]'
-                            }`}>
+                          {/* Winning/Current Bid */}
+                          <div className={`p-3 rounded ${isWinning ? 'bg-blue-50' : 'bg-gray-50'}`}>
+                            <p className={`text-lg font-bold ${isWinning ? 'text-blue-600' : 'text-gray-800'}`}>
                               ${bid.auction.currentBid?.toLocaleString() || bid.auction.startingBid.toLocaleString()}
                             </p>
-                            <p className="text-sm text-gray-600">Current Bid</p>
+                            <p className="text-xs text-gray-600">
+                              {isWinning ? 'Winning Bid' : 'Current Bid'}
+                            </p>
                           </div>
-                          <div>
-                            <p className={`text-lg font-bold ${
-                              isWinning ? 'text-green-600' : 'text-orange-600'
-                            }`}>
+                          
+                          {/* Your Bid */}
+                          <div className={`p-3 rounded ${isWinning ? 'bg-green-50' : 'bg-red-50'}`}>
+                            <p className={`text-lg font-bold ${isWinning ? 'text-green-600' : 'text-red-600'}`}>
                               ${bid.amount.toLocaleString()}
                             </p>
-                            <p className="text-sm text-gray-600">Your Bid</p>
+                            <p className="text-xs text-gray-600">
+                              {isWinning ? 'Your Current Bid' : 'Your Bid'}
+                            </p>
                           </div>
                         </div>
-
-                        {/* Bid Stats */}
-                        <div className="flex items-center justify-between mb-4 text-sm text-gray-600">
-                          <div className="flex items-center gap-2">
-                            {isWinning ? (
-                              <span className="text-green-600 font-medium">🏆 Leading</span>
-                            ) : (
-                              <span className="text-orange-600 font-medium">🔄 Outbid</span>
-                            )}
-                          </div>
-                          <div>
-                            <span className="font-semibold">{bid.auction.bidsCount}</span>
-                            <span className="ml-1">Total Bids</span>
-                          </div>
-                        </div>
-
-                        {/* Bid Time */}
-                        <div className="mb-4 text-xs text-gray-500">
-                          Bid placed: {new Date(bid.timestamp).toLocaleDateString()}
-                        </div>
-
-                        {/* Action Button */}
-                        <div className="space-y-2">
-                          <Link
-                            href={`/auctions/${bid.auction._id}`}
-                            className="w-full bg-[#4A5FBF] text-white py-2 px-4 rounded-md hover:bg-[#3A4FAF] text-center block transition-colors"
-                          >
-                            {bid.auction.status === 'active' ? 'Place New Bid' : 'View Auction'}
-                          </Link>
-                          
-                          {bid.auction.status === 'active' && (
-                            <div className="flex items-center justify-center gap-2 text-sm">
-                              <div className={`w-2 h-2 rounded-full animate-pulse ${
-                                isWinning ? 'bg-green-500' : 'bg-orange-500'
-                              }`}></div>
-                              <span className={isWinning ? 'text-green-600' : 'text-orange-600'}>
-                                {isWinning ? 'You are winning!' : 'You have been outbid'}
-                              </span>
+                        
+                        {/* Time Left and Total Bids */}
+                        <div className="flex justify-between items-center mb-4">
+                          {/* Time Left */}
+                          <div className="text-center">
+                            <div className="flex items-center gap-1 text-xs text-gray-600 mb-1">
+                              <div className="text-center">
+                                <div className="font-semibold">31</div>
+                                <div className="text-xs">Days</div>
+                              </div>
+                              <span className="mx-1">|</span>
+                              <div className="text-center">
+                                <div className="font-semibold">20</div>
+                                <div className="text-xs">Hours</div>
+                              </div>
+                              <span className="mx-1">|</span>
+                              <div className="text-center">
+                                <div className="font-semibold">40</div>
+                                <div className="text-xs">Mins</div>
+                              </div>
+                              <span className="mx-1">|</span>
+                              <div className="text-center">
+                                <div className="font-semibold">25</div>
+                                <div className="text-xs">Secs</div>
+                              </div>
                             </div>
-                          )}
+                            <p className="text-xs text-gray-500">Time Left</p>
+                          </div>
+                          
+                          {/* Total Bids */}
+                          <div className="text-center">
+                            <p className="text-lg font-bold text-gray-800 mb-1">{bid.auction.bidsCount || 130}</p>
+                            <p className="text-xs text-gray-500">Total Bids</p>
+                          </div>
                         </div>
+                        
+                        {/* Submit Bid Button */}
+                        <Link
+                          href={`/auctions/${bid.auction._id}`}
+                          className="block w-full bg-[#4A5FBF] text-white py-2 px-4 rounded-md hover:bg-[#3A4FAF] text-center font-medium transition-colors"
+                        >
+                          Submit A Bid
+                        </Link>
                       </div>
                     </div>
                   );

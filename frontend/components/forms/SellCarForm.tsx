@@ -170,8 +170,8 @@ export default function SellCarForm() {
                     />
                     <div className={`px-6 py-2 rounded-md border cursor-pointer transition-colors ${
                       values.dealerType === 'dealer' 
-                        ? 'bg-white border-gray-400 text-gray-900' 
-                        : 'bg-gray-100 border-gray-300 text-gray-600'
+                        ? 'bg-blue-600 border-blue-600 text-white' 
+                        : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
                     }`}>
                       Dealer
                     </div>
@@ -185,8 +185,8 @@ export default function SellCarForm() {
                     />
                     <div className={`px-6 py-2 rounded-md border cursor-pointer transition-colors ${
                       values.dealerType === 'private' 
-                        ? 'bg-white border-gray-400 text-gray-900' 
-                        : 'bg-gray-100 border-gray-300 text-gray-600'
+                        ? 'bg-blue-600 border-blue-600 text-white' 
+                        : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
                     }`}>
                       Private party
                     </div>
@@ -233,7 +233,7 @@ export default function SellCarForm() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">phone number*</label>
                   <div className="flex">
-                    <select className="px-3 py-3 border border-r-0 border-gray-300 rounded-l-md bg-gray-50 text-sm">
+                    <select className="px-3 py-3 border border-r-0 border-gray-300 rounded-l-md bg-gray-50 text-sm text-gray-700">
                       <option>PK (+92)</option>
                     </select>
                     <Field
@@ -444,13 +444,13 @@ export default function SellCarForm() {
                       <Field
                         type="radio"
                         name="isModified"
-                        value={false}
+                        value="false"
                         className="sr-only"
                       />
                       <div className={`px-6 py-2 rounded-md border cursor-pointer transition-colors ${
-                        values.isModified === false 
-                          ? 'bg-white border-gray-400 text-gray-900' 
-                          : 'bg-gray-100 border-gray-300 text-gray-600'
+                        values.isModified === 'false' || values.isModified === false
+                          ? 'bg-blue-600 border-blue-600 text-white' 
+                          : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
                       }`}>
                         Completely stock
                       </div>
@@ -459,13 +459,13 @@ export default function SellCarForm() {
                       <Field
                         type="radio"
                         name="isModified"
-                        value={true}
+                        value="true"
                         className="sr-only"
                       />
                       <div className={`px-6 py-2 rounded-md border cursor-pointer transition-colors ${
-                        values.isModified === true 
-                          ? 'bg-white border-gray-400 text-gray-900' 
-                          : 'bg-gray-100 border-gray-300 text-gray-600'
+                        values.isModified === 'true' || values.isModified === true
+                          ? 'bg-blue-600 border-blue-600 text-white' 
+                          : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
                       }`}>
                         Modified
                       </div>

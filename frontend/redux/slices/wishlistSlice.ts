@@ -58,6 +58,9 @@ const wishlistSlice = createSlice({
     clearError: (state) => {
       state.error = null;
     },
+    removeFromWishlistSocket: (state, action: PayloadAction<string>) => {
+      state.items = state.items.filter(item => item._id !== action.payload);
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -95,5 +98,5 @@ const wishlistSlice = createSlice({
   },
 });
 
-export const { clearError } = wishlistSlice.actions;
+export const { clearError, removeFromWishlistSocket } = wishlistSlice.actions;
 export default wishlistSlice.reducer;

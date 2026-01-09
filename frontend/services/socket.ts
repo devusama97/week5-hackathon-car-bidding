@@ -126,6 +126,19 @@ class SocketService {
     }
   }
 
+  // Wishlist socket methods
+  onWishlistUpdate(callback: (data: any) => void) {
+    if (this.socket) {
+      this.socket.on('wishlistUpdate', callback);
+    }
+  }
+
+  emitWishlistRemove(carId: string, userId: string) {
+    if (this.socket) {
+      this.socket.emit('wishlistRemove', { carId, userId });
+    }
+  }
+
   // Remove listeners
   off(event: string, callback?: (data: any) => void) {
     if (this.socket) {

@@ -6,6 +6,10 @@ interface User {
   name: string;
   email: string;
   phone: string;
+  address?: string;
+  city?: string;
+  country?: string;
+  avatar?: string;
 }
 
 interface AuthState {
@@ -57,6 +61,18 @@ export const getProfile = createAsyncThunk(
       return response.data;
     } catch (error: any) {
       return rejectWithValue(error.message || 'Failed to get profile');
+    }
+  }
+);
+
+export const updateProfile = createAsyncThunk(
+  'auth/updateProfile',
+  async (profileData: any, { rejectWithValue }) => {
+    try {
+      const response = await authApi.updateProfile(profileData);
+      return response.data;
+    } catch (error: any) {
+      return rejectWithValue(error.message || 'Failed to update profile');
     }
   }
 );
@@ -125,6 +141,19 @@ const authSlice = createSlice({
       .addCase(getProfile.fulfilled, (state, action) => {
         state.user = action.payload;
         state.isAuthenticated = true;
+      })
+      // Update Profile
+      .addCase(updateProfile.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(updateProfile.fulfilled, (state, action) => {
+        state.loading = false;
+        state.user = action.payload;
+      })
+      .addCase(updateProfile.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload as string;
       });
   },
 });

@@ -6,6 +6,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "../../../redux/store";
 import { fetchAuctionById, updateAuctionBid } from "../../../redux/slices/auctionSlice";
 import socketService from "../../../services/socket";
+import Toast from "../../../components/common/Toast";
 
 export default function AuctionDetailPage() {
   const params = useParams();
@@ -25,6 +26,11 @@ export default function AuctionDetailPage() {
   const [totalBids, setTotalBids] = useState(0);
   const [currentHighestBid, setCurrentHighestBid] = useState(0);
   const [sliderValue, setSliderValue] = useState(50);
+  const [isWinner, setIsWinner] = useState(false);
+  const [paymentProcessing, setPaymentProcessing] = useState(false);
+  const [showToast, setShowToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState<'success' | 'error' | 'info'>('success');
 
   // Fetch functions
   const fetchBidHistory = async () => {
@@ -86,10 +92,17 @@ export default function AuctionDetailPage() {
       setTotalBids(currentAuction.totalBids || 0);
       setCurrentHighestBid(currentAuction.currentBid || currentAuction.startingBid);
       
+      // Check if current user is the winner
+      if (currentAuction.status === 'ended' && currentAuction.winner === user?._id) {
+        setIsWinner(true);
+      }
+      
       console.log('Initial auction data:', {
         totalBids: currentAuction.totalBids,
         currentBid: currentAuction.currentBid,
-        startingBid: currentAuction.startingBid
+        startingBid: currentAuction.startingBid,
+        winner: currentAuction.winner,
+        status: currentAuction.status
       });
       
       // Connect to socket for real-time updates
@@ -162,6 +175,15 @@ export default function AuctionDetailPage() {
           setTopBidders(bidders);
         });
 
+        socketService.on('auctionEnded', (data) => {
+          if (data.auctionId === currentAuction._id) {
+            // Check if current user won
+            if (data.winner === user?._id) {
+              setIsWinner(true);
+            }
+          }
+        });
+
         // Fetch initial data
         fetchBidHistory();
         fetchTopBidders();
@@ -204,7 +226,9 @@ export default function AuctionDetailPage() {
 
   const handleBidSubmit = async () => {
     if (!user) {
-      alert('Please login to place a bid');
+      setToastMessage('Please login to place a bid');
+      setToastType('error');
+      setShowToast(true);
       return;
     }
 
@@ -212,12 +236,16 @@ export default function AuctionDetailPage() {
 
     // Check if user is trying to bid on their own car
     if (currentAuction.car.owner === user._id) {
-      alert('You cannot bid on your own car');
+      setToastMessage('You cannot bid on your own car');
+      setToastType('error');
+      setShowToast(true);
       return;
     }
 
     if (bidAmount <= currentHighestBid) {
-      alert('Bid amount must be higher than current bid');
+      setToastMessage('Bid amount must be higher than current bid');
+      setToastType('error');
+      setShowToast(true);
       return;
     }
 
@@ -261,7 +289,9 @@ export default function AuctionDetailPage() {
         }, ...currentHistory];
       });
       
-      alert('Bid placed successfully!');
+      setToastMessage('Bid placed successfully!');
+      setToastType('success');
+      setShowToast(true);
       setBidAmount(bidAmount + 100); // Increment for next bid
       
       // Refresh data after successful bid - delayed to ensure backend is updated
@@ -272,7 +302,80 @@ export default function AuctionDetailPage() {
       
     } catch (error) {
       console.error('Error placing bid:', error);
-      alert(error.message || 'Failed to place bid');
+      setToastMessage(error.message || 'Failed to place bid');
+      setToastType('error');
+      setShowToast(true);
+    }
+  };
+
+  const handlePayment = async () => {
+    if (!user || !isWinner) return;
+    
+    setPaymentProcessing(true);
+    
+    try {
+      // Create order first
+      const orderResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/orders`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        },
+        body: JSON.stringify({
+          auctionId: currentAuction._id,
+          amount: currentHighestBid,
+          paymentMethod: 'credit_card',
+          shippingAddress: {
+            street: '123 Main St',
+            city: 'New York',
+            state: 'NY',
+            zipCode: '10001',
+            country: 'USA'
+          }
+        })
+      });
+
+      if (!orderResponse.ok) {
+        throw new Error('Failed to create order');
+      }
+
+      const orderData = await orderResponse.json();
+      const orderId = orderData.data?._id || orderData._id;
+
+      // Process payment
+      const paymentResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/orders/${orderId}/payment`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        },
+        body: JSON.stringify({
+          transactionId: `TXN_${Date.now()}`
+        })
+      });
+
+      if (!paymentResponse.ok) {
+        throw new Error('Payment failed');
+      }
+
+      // Show success toast
+      setToastMessage('Payment successful! 🎉');
+      setShowToast(true);
+      
+      // Hide toast after 3 seconds
+      setTimeout(() => {
+        setShowToast(false);
+      }, 3000);
+      
+    } catch (error) {
+      console.error('Payment error:', error);
+      setToastMessage('Payment failed. Please try again.');
+      setShowToast(true);
+      setTimeout(() => {
+        setShowToast(false);
+      }, 3000);
+    } finally {
+      setPaymentProcessing(false);
     }
   };
 
@@ -562,15 +665,34 @@ export default function AuctionDetailPage() {
                 </div>
                 
                 {/* Submit Bid Button */}
-                <button
-                  onClick={handleBidSubmit}
-                  disabled={!user || currentAuction.car.owner === user?._id || timeLeft === "Ended"}
-                  className="w-full bg-[#4A5FBF] text-white py-4 px-6 rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold text-lg"
-                >
-                  {!user ? 'Login to Bid' : 
-                   currentAuction.car.owner === user?._id ? 'Cannot Bid on Own Car' :
-                   timeLeft === "Ended" ? 'Auction Ended' : 'Submit A Bid'}
-                </button>
+                {isWinner && timeLeft === "Ended" ? (
+                  <button
+                    onClick={handlePayment}
+                    disabled={paymentProcessing}
+                    className="w-full bg-green-600 text-white py-4 px-6 rounded-lg hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold text-lg flex items-center justify-center gap-2"
+                  >
+                    {paymentProcessing ? (
+                      <>
+                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+                        Processing...
+                      </>
+                    ) : (
+                      <>
+                        💳 Make Payment
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleBidSubmit}
+                    disabled={!user || currentAuction.car.owner === user?._id || timeLeft === "Ended"}
+                    className="w-full bg-[#4A5FBF] text-white py-4 px-6 rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-semibold text-lg"
+                  >
+                    {!user ? 'Login to Bid' : 
+                     currentAuction.car.owner === user?._id ? 'Cannot Bid on Own Car' :
+                     timeLeft === "Ended" ? 'Auction Ended' : 'Submit A Bid'}
+                  </button>
+                )}
               </div>
 
               {/* Bidders List */}
@@ -661,6 +783,14 @@ export default function AuctionDetailPage() {
           </div>
         </div>
       </div>
+      
+      {/* Toast Notification */}
+      <Toast 
+        message={toastMessage}
+        type={toastType}
+        show={showToast}
+        onClose={() => setShowToast(false)}
+      />
     </div>
   );
 }
